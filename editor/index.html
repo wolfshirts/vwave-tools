@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vector Wave Preset Editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=VT323&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a bench tool — calm, exact, nothing decorative.
+   IDEA: the module's own front panel: aluminium plate, a small pixel display, slot buttons.
+   PICTURE: the slot bank itself, a grid of 31 pixel-numbered keys showing state at a glance.
+   COLOUR/TYPE: brushed grey plate, black ink, one signal red; LCD green only inside displays. Plex Sans/Mono, VT323 for pixel digits.
+   LAYOUT: toolbar on top, slot bank left, selected slot editor right, log at the foot. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#e7e6e1,#1a1b1d);--plate:light-dark(#f4f3ef,#232528);--ink:light-dark(#17181b,#e9e8e4);
+ --mute:light-dark(#62646a,#9c9ea4);--rule:light-dark(#cfcdc6,#3a3c41);--acc:#e0442a;--acc-ink:#fff;
+ --lcd:#1c2620;--lcd-ink:#bfe3b0;--chg:light-dark(#ffe7a3,#5a4a12);--warn:light-dark(#b3261e,#ff8a80);--ok:light-dark(#1f7a3f,#7fd69b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+button{min-height:38px;padding:0 14px;border:1px solid var(--rule);background:var(--plate);border-radius:6px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:600}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px max(3vw,14px);background:var(--plate);border-bottom:1px solid var(--rule);position:sticky;top:0;z-index:5}
+@media(max-width:600px){header{position:static}}
+header h1{font-size:19px;margin:0 12px 0 0;font-weight:600;letter-spacing:-.01em}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:99px;border:1px solid var(--rule);font-size:13px;color:var(--mute)}
+.pill i{width:9px;height:9px;border-radius:50%;background:var(--mute)}
+.pill.on i{background:#3ccf6e}.pill.busy i{background:var(--acc);animation:p 1s infinite}
+@keyframes p{50%{opacity:.3}}@media(prefers-reduced-motion:reduce){.pill.busy i{animation:none}}
+.sp{flex:1}
+.notice{margin:14px max(3vw,14px) 0;padding:12px 16px;border-radius:8px;border:1px solid var(--warn);color:var(--warn);background:var(--plate)}
+main{display:grid;grid-template-columns:minmax(260px,330px) minmax(0,1fr);gap:18px;padding:18px max(3vw,14px)}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--plate);border:1px solid var(--rule);border-radius:10px;padding:16px}
+.panel h2{font-size:13px;font-weight:600;margin:0 0 10px;color:var(--mute)}
+.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:6px}
+.key{position:relative;height:48px;padding:0;border-radius:6px;background:var(--lcd);color:var(--lcd-ink);border:2px solid transparent;font:26px/1 VT323,monospace}
+.key.blank{opacity:.45}.key.sel{border-color:var(--acc)}
+.key b{position:absolute;right:4px;top:4px;width:7px;height:7px;border-radius:50%}
+.key.chg b{background:#ffcf3d}.key.cfl b{background:var(--acc);left:4px;right:auto}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mute);margin-top:10px}
+.legend span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:var(--c)}
+.banks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.banks .key{height:40px;font-size:22px}
+.sys{margin-top:12px;width:100%}
+.head{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:14px}
+.lcd{background:var(--lcd);color:var(--lcd-ink);font:44px/1 VT323,monospace;padding:6px 14px 4px;border-radius:6px;min-width:120px;text-align:center}
+.head h3{margin:0;font-size:22px;font-weight:600;line-height:1.1}
+.head .meta{color:var(--mute);font-size:13px;font-family:"IBM Plex Mono",monospace}
+.label{border:1px solid var(--rule);background:transparent;border-radius:6px;padding:6px 10px;min-height:38px;width:min(260px,100%)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.grp{margin:0 0 18px}
+.grp h4{margin:0 0 6px;font-size:14px;font-weight:600}
+.grp h4 small{font-weight:400;color:var(--mute);margin-left:8px;font-family:"IBM Plex Mono",monospace;font-size:12px}
+.cells{display:grid;gap:4px;grid-template-columns:repeat(var(--cols,8),minmax(0,1fr))}
+.cell{display:flex;flex-direction:column;gap:2px}
+.cell span{font-size:11px;color:var(--mute);font-family:"IBM Plex Mono",monospace}
+.cell input{width:100%;min-height:36px;padding:4px 6px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);font:15px "IBM Plex Mono",monospace;text-align:right}
+.cell input.chg{background:var(--chg)}.cell input.bad{border-color:var(--warn);color:var(--warn)}
+@media(max-width:600px){.cells{--cols:4!important}}
+details{margin-top:8px}summary{cursor:pointer;color:var(--mute);font-size:13px;min-height:32px}
+.hex{font:12.5px/1.6 "IBM Plex Mono",monospace;overflow-x:auto;white-space:pre;background:var(--bg);border-radius:6px;padding:10px}
+.hex em{font-style:normal;background:var(--chg)}
+.warnbox{padding:10px 12px;border-radius:6px;border:1px solid var(--warn);color:var(--warn);font-size:13px;margin-bottom:12px}
+.empty{color:var(--mute);padding:40px 10px;text-align:center}
+.empty b{display:block;color:var(--ink);font-size:20px;margin-bottom:8px}
+.empty ol{text-align:left;display:inline-block;margin:10px 0 0}
+#log{margin:0 max(3vw,14px) 24px;font:12.5px/1.6 "IBM Plex Mono",monospace;color:var(--mute);max-height:160px;overflow:auto;background:var(--plate);border:1px solid var(--rule);border-radius:10px;padding:10px 14px}
+#log .e{color:var(--warn)}#log .o{color:var(--ok)}
+.bar{height:6px;background:var(--rule);border-radius:3px;overflow:hidden;width:180px}.bar i{display:block;height:100%;width:0;background:var(--acc)}
+dialog{border:1px solid var(--rule);border-radius:12px;background:var(--plate);color:var(--ink);padding:22px;max-width:min(560px,92vw)}
+dialog::backdrop{background:#0007}
+dialog h3{margin:0 0 10px;font-size:19px}
+dialog .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:16px}
+dialog ul{font:13px/1.6 "IBM Plex Mono",monospace;max-height:200px;overflow:auto;padding-left:18px}
+label.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:8px}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Vector Wave Preset Editor</h1>
+  <span class="pill" id="pill"><i></i><span id="pillt">Not connected</span></span>
+  <div class="bar" id="bar" hidden><i></i></div>
+  <span class="sp"></span>
+  <button class="primary" id="bConnect">Connect module</button>
+  <button id="bUndo" disabled>Undo</button>
+  <button id="bRead" disabled>Read again</button>
+  <button id="bWrite" disabled>Write changes</button>
+  <button id="bReboot" disabled>Reboot module</button>
+  <button id="bSave" disabled>Save backup</button>
+  <button id="bOpen">Open .bin</button>
+  <input type="file" id="fBin" accept=".bin" hidden>
+  <input type="file" id="fSlot" accept=".vwslot,.vwbank,.json" hidden>
+</header>
+<div class="notice" id="nousb" hidden>This browser can't reach USB devices. Open this file in Chrome or Edge on a desktop computer. You can still open and edit .bin backups here.</div>
+<main>
+  <div>
+    <section class="panel">
+      <h2>Preset slots</h2>
+      <div class="keys" id="slots"></div>
+      <div class="legend"><span style="--c:#ffcf3d">edited</span><span style="--c:var(--acc)">shares bytes with another area</span><span style="--c:#777">blank (all FF)</span></div>
+    </section>
+    <section class="panel" style="margin-top:14px">
+      <h2>Bank library</h2>
+      <div class="banks" id="banks"></div>
+      <button class="sys" id="bSys">System &amp; calibration block</button>
+      <label class="chk"><input type="checkbox" id="cAuto" checked> Read automatically when the module is plugged in</label>
+    </section>
+  </div>
+  <section class="panel" id="ed"></section>
+</main>
+<div id="log" aria-live="polite"></div>
+
+<dialog id="dlg"><h3 id="dT"></h3><div id="dB"></div><div class="row" id="dR"></div></dialog>
+
+<script>
+{
+// ---------- constants derived from VWave V1.25 firmware ----------
+const STUB_B64 = "8LVvTG9LImiJsJpCA9BuSyNhCbDwvZAiUgARAGtLbEgaYANoE0CLQvvRhCNpStsDE2DAI1IiaE4bAzNgZ0toSRpgBSMLYGdJCmBnSQtgZ0kKYGdJC2BnSQpgSiFmShNgZkoRYGZKE2CcImZL0gMaYIAiZUtSAhpgY2gBKwnRAPAf+WJLYGEjYYAjUkrbAxNgv+cCKw3R42iTQgHZXEu354AioGiSBeFogLIA8B35WUvp5wMrANCA4ADwAvkMIwcAH0AYQgLQVEtgYaHngCPhaFsBmUIB2VFLmuejaJuyBJPjaAOTA5u7QgfYACUDm6tCTdEAI2NhSkvF5w8iECEEm9sZGkABkwObihrbGwKSmkIA2QKTgCXtAzVgAPCJ+AYgAPCR+ADwvvg1YADwgfgCIADwifgBmxgKwLIA8IT4a0YYeQDwgPiAI5sF/RgCm+sYBZMFm51CEdEA8KT4MU0A8K/4ASMYQg/QAT0ALffRgCMBmhsGE0NjYStLhOcoeAE1wLIA8GD45OcCm/8YqucEmwEhXhkGq98dOgAwAADwpPiAI5sF6xgbeDp4mkID0IAj2wUzQ9/nATWY5xxLY+fARgAAAiBFRVdWAADQugDwAEAIwABAFAAA0BgAANBcwAFAtEABQEjAAUCMQAFATMABQJRAAUBQwAFAnEABQETAAUCEQAFAJAAA0CgAANABAA1gAgDQugIADWAAsNC6AwDQugMADWBADQMABADQuv8A0LoAI4KwAZMBmwUrAd0CsHBHAZsBM/bn97UHJQAkAZABmwEi60AQTxFOE0IY0IAjGwM7YP/35f+AI9sCO2D/9+D/ASILS2QAG2jkshsME0AcQ4Aj2wIzYAE94dIgAP69gCMbAzNg5efARhQAANAYAADQBAAA0BC1//fD/4AiA0vSAxpg//e9///3u/8QvRQAANCAIghL0gMQtRpg//ex/wUg//e5/wAg//e2/wQA//fi/yAAEL0YAADQcLUUAIAiBQANS9IDGmAOAP/3mv8DIP/3ov8oCsCy//ee/+iy//eb/6YZtEIC0f/3xf9wvQAg//eS/yBwATT05xgAANA=";
+const VID = 0x2e8a, PID = 0x0003;
+const RAM_BUF = 0x20000000, RAM_PARAMS = 0x20020000, RAM_CODE = 0x20030000;
+const SLOTS = 31, BANKS = 15, BANK_BASE = 0x2000;
+const OSC = ['A1','A2','A3','A4','B1','B2','B3','B4','C1','C2','C3','C4','D1','D2','D3','D4'];
+// Slot layout: 256-byte block at slot*0x100, plus 24 bytes at ((slot*0x100-1)*24+0x5000)&0xFFFF (firmware's own formula).
+// Field ranges come from the checks in the firmware's preset loader (0x1000324C); [min,max] in displayed units.
+const SLOT_GROUPS = [
+ {o:0x00,n:4, t:'Per-bank values', h:'signed; firmware doubles on load', s:1, lab:['A','B','C','D'], cols:4, r:[-128,126]},
+ {o:0x05,n:16,t:'Oscillator param 1', h:'0–32', r:[0,32], lab:OSC, cols:8},
+ {o:0x15,n:16,t:'Oscillator param 2', h:'signed, no limit checked', s:1, r:[-128,127], lab:OSC, cols:8},
+ {o:0x25,n:16,t:'Oscillator param 3', h:'0–50, stored ÷5', r:[0,50], lab:OSC, cols:8},
+ {o:0x35,n:16,t:'Oscillator param 4', h:'0–3', r:[0,3], lab:OSC, cols:8},
+ {o:0x45,n:50,t:'Ten 5-value blocks', h:'values 1–3 are 0–127; 4–5 signed', s:1, cols:5, lab:i=>`${(i/5|0)+1}.${i%5+1}`, r:i=>i%5<3?[0,127]:[-128,127]},
+ {o:0x77,n:8, t:'Four pairs', h:'stored ÷16', r:[0,255], cols:8, lab:i=>`${(i>>1)+1}${'ab'[i&1]}`},
+ {o:0x7F,n:4, t:'Four values', h:'0–99, stored ÷100', r:[0,99], cols:4, lab:i=>`${i+1}`},
+ {o:0x83,n:8, t:'Four pairs', h:'0–140', r:[0,140], cols:8, lab:i=>`${(i>>1)+1}${'ab'[i&1]}`},
+ {o:0x8B,n:16,t:'Single settings', h:'0x92 = voice mode (low 3 bits) + flag (bit 7); 0x90 and 0x9A are not checked on load', cols:8, lab:i=>'0x'+(0x8B+i).toString(16).toUpperCase(),
+   r:i=>[[0,99],[0,99],[0,64],[0,64],[0,60],null,[1,127],null,[0,255],[0,247],[0,201],[0,99],[0,98],[0,254],[0,5],null][i]},
+ {o:0x9B,n:100,t:'Modulation table', h:'50 pairs; only partly checked on load', cols:10, lab:i=>`${(i>>1)+1}${'ab'[i&1]}`, mod:1},
+];
+const VEC_GROUP = {o:0,n:24,t:'Vector block', h:'4 × 6, 0–140', r:[0,140], cols:6, lab:i=>`${(i/6|0)+1}.${i%6+1}`};
+const rangeOf = (g,i) => typeof g.r==='function' ? g.r(i) : g.r||null;
+// 0x8D/0x8E pack two values: low 3 bits 0–6, bits 3–5 0–5, whole byte ≤ 64
+const packedOK = v => (v&7)!==7 && ((v>>3)&7)<=5 && v<=64;
+const BANK_GROUPS = [
+ {o:0,n:4,t:'Oscillator param 1',h:'0–32',max:32,cols:4,lab:i=>`osc ${i+1}`},
+ {o:4,n:4,t:'Oscillator param 2',h:'signed',s:1,cols:4,lab:i=>`osc ${i+1}`},
+ {o:8,n:4,t:'Oscillator param 3',h:'0–50, stored ÷5',max:50,cols:4,lab:i=>`osc ${i+1}`},
+ {o:12,n:4,t:'Oscillator param 4',h:'0–3',max:3,cols:4,lab:i=>`osc ${i+1}`},
+];
+const SYS_GROUPS = [
+ {o:0x00,n:24,t:'Calibration words',h:'12 × 16-bit, big-endian (0x00–0x17)',cols:8,lab:i=>'0x'+i.toString(16).padStart(2,'0')},
+ {o:0x18,n:3,t:'Settings',h:'0x18 MIDI (bit 7 flag, low 5 bits channel) · 0x19 · 0x1A last slot',cols:3,lab:i=>'0x'+(0x18+i).toString(16)},
+ {o:0x1B,n:24,t:'More calibration words',h:'0x1B onward, 16-bit big-endian',cols:8,lab:i=>'0x'+(0x1B+i).toString(16)},
+];
+
+// ---------- state ----------
+const S = {img:null, base:null, size:0, src:'', dev:null, pb:null, fw:null, sel:{k:'slot',n:1}, allowSys:false, busy:false, backedUp:false};
+let labels = {}; try{ labels = JSON.parse(localStorage.getItem('vw-labels')||'{}') }catch(e){}
+const $ = id => document.getElementById(id);
+const hx = (v,w=2) => v.toString(16).toUpperCase().padStart(w,'0');
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function log(msg, cls=''){
+  const d=document.createElement('div'); d.className=cls;
+  d.textContent=new Date().toLocaleTimeString()+'  '+msg; $('log').prepend(d);
+}
+function pill(text, mode){ $('pill').className='pill '+(mode||''); $('pillt').textContent=text }
+function progress(f){ const b=$('bar'); if(f==null){b.hidden=true;return} b.hidden=false; b.firstChild.style.width=(f*100).toFixed(1)+'%' }
+
+// ---------- address map ----------
+const vecAddr = n => ((((n<<8)&0xffff) - 1) * 24 + 0x5000) & 0xffff;
+function regions(k,n){
+  const m=S.size;
+  if(k==='sys') return [[0,256]];
+  if(k==='bank') return [[BANK_BASE+n*16,16]];
+  return [[(n<<8)%m,256],[vecAddr(n)%m,24]];
+}
+function getBytes(k,n,img=S.img){
+  return regions(k,n).map(([a,l])=>{const o=new Uint8Array(l);for(let i=0;i<l;i++)o[i]=img[(a+i)%S.size];return o});
+}
+function setBytes(k,n,parts){
+  regions(k,n).forEach(([a,l],j)=>{for(let i=0;i<l;i++)S.img[(a+i)%S.size]=parts[j][i]});
+}
+function owners(){
+  // which areas own each byte; used to flag overlaps the firmware itself creates
+  const own = Array.from({length:S.size},()=>[]);
+  const add=(name,k,n)=>regions(k,n).forEach(([a,l],j)=>{for(let i=0;i<l;i++)own[(a+i)%S.size].push(name+(j?' vector':''))});
+  add('System','sys',0);
+  for(let b=0;b<BANKS;b++) add('Bank '+b,'bank',b);
+  for(let s=1;s<=SLOTS;s++) add('Slot '+s,'slot',s);
+  return own;
+}
+let OWN=null;
+function conflictsFor(k,n){
+  const out=new Set();
+  regions(k,n).forEach(([a,l])=>{for(let i=0;i<l;i++){const o=OWN[(a+i)%S.size]; if(o.length>1)o.forEach(x=>out.add(x))}});
+  const me = k==='slot'?'Slot '+n:k==='bank'?'Bank '+n:'System';
+  [...out].forEach(x=>{if(x===me||x===me+' vector')out.delete(x)});
+  return [...out];
+}
+const changed = (k,n) => { if(!S.base) return false; return regions(k,n).some(([a,l])=>{for(let i=0;i<l;i++){const p=(a+i)%S.size;if(S.img[p]!==S.base[p])return true}return false}) };
+const blank = (k,n) => getBytes(k,n).every(p=>p.every(v=>v===0xff));
+
+// ---------- PICOBOOT over WebUSB ----------
+class Picoboot{
+  constructor(dev){this.dev=dev;this.token=1}
+  async open(){
+    const d=this.dev; await d.open(); if(!d.configuration) await d.selectConfiguration(1);
+    for(const itf of d.configuration.interfaces){
+      const alt=itf.alternates[0];
+      if(alt.interfaceClass===0xff){
+        this.itf=itf.interfaceNumber;
+        for(const ep of alt.endpoints){ if(ep.direction==='in')this.epIn=ep.endpointNumber; else this.epOut=ep.endpointNumber }
+      }
+    }
+    if(this.itf==null) throw new Error('No PICOBOOT interface found — is the module in BOOTSEL (update) mode?');
+    await d.claimInterface(this.itf);
+    await d.controlTransferOut({requestType:'vendor',recipient:'interface',request:0x41,value:0,index:this.itf});
+  }
+  async cmd(id,args,len=0,out=null){
+    const b=new ArrayBuffer(32), v=new DataView(b);
+    v.setUint32(0,0x431fd10b,true); v.setUint32(4,this.token++,true); v.setUint8(8,id); v.setUint8(9,args.length); v.setUint32(12,len,true);
+    new Uint8Array(b,16,16).set(args);
+    await this.dev.transferOut(this.epOut,b);
+    let data=null;
+    if(len){
+      if(id&0x80){
+        const parts=[]; let got=0;
+        while(got<len){ const r=await this.dev.transferIn(this.epIn,len-got); if(r.status!=='ok')throw new Error('USB read '+r.status); const u=new Uint8Array(r.data.buffer,r.data.byteOffset,r.data.byteLength); parts.push(u.slice()); got+=u.length; if(!u.length)break }
+        data=new Uint8Array(len); let o=0; for(const p of parts){data.set(p,o);o+=p.length}
+        if(o!==len) throw new Error(`USB short read ${o}/${len}`);
+      } else await this.dev.transferOut(this.epOut,out);
+    }
+    if(id&0x80) await this.dev.transferOut(this.epOut,new Uint8Array(0));
+    else await this.dev.transferIn(this.epIn,64);
+    return data;
+  }
+  le(...w){const u=new Uint8Array(w.length*4),v=new DataView(u.buffer);w.forEach((x,i)=>v.setUint32(i*4,x>>>0,true));return u}
+  read(a,n){return this.cmd(0x84,this.le(a,n),n)}
+  write(a,u){return this.cmd(0x05,this.le(a,u.length),u.length,u)}
+  exec(a){return this.cmd(0x08,this.le(a|1))}
+  exitXip(){return this.cmd(0x06,new Uint8Array(0))}
+  reboot(){return this.cmd(0x02,this.le(0,0x20042000,300))}
+}
+
+// ---------- EEPROM access through the RAM routine ----------
+async function stubRun(cmd,addr=0,len=0){
+  const pb=S.pb;
+  await pb.write(RAM_PARAMS,pb.le(0x56574545,cmd,addr,len,0,0));
+  await pb.exec(RAM_CODE);
+  const r=new DataView((await pb.read(RAM_PARAMS,24)).buffer);
+  return {status:r.getUint32(16,true), result:r.getUint32(20,true)};
+}
+async function eeRead(addr,len,onp){
+  const out=new Uint8Array(len);
+  for(let o=0;o<len;o+=4096){
+    const n=Math.min(4096,len-o);
+    const r=await stubRun(2,addr+o,n);
+    if(r.status!==0x600D0002) throw new Error('EEPROM read failed, code '+hx(r.status,8));
+    out.set(await S.pb.read(RAM_BUF,n),o); onp&&onp((o+n)/len);
+  }
+  return out;
+}
+async function eeWrite(addr,data){
+  await S.pb.write(RAM_BUF,data);
+  const r=await stubRun(3,addr,data.length);
+  if(r.status===0xBAD0B000) throw new Error(`EEPROM is write-protected (status register ${hx(r.result)}). Nothing was written.`);
+  if(r.status!==0x600D0003){
+    const a=r.result&0xffff, why=r.result&0x40000000?'verify mismatch':'chip stayed busy';
+    throw new Error(`Write failed at 0x${hx(a,4)} (${why})`);
+  }
+}
+
+function sizeOf(img){
+  let n=img.length;
+  while(n>4096){ const h=n/2; let same=true; for(let i=0;i<h;i++) if(img[i]!==img[i+h]){same=false;break} if(!same)break; n=h }
+  return n;
+}
+
+async function connect(dev){
+  if(S.busy) return; S.busy=true; refresh();
+  try{
+    if(!dev) dev=await navigator.usb.requestDevice({filters:[{vendorId:VID,productId:PID}]});
+    S.dev=dev; pill('Connecting…','busy');
+    S.pb=new Picoboot(dev); await S.pb.open();
+    log('Connected to RP2040 boot interface.','o');
+    // firmware check: read the installed program and look for the version string
+    pill('Checking firmware…','busy');
+    try{
+      await S.pb.exitXip();
+      const fl=new Uint8Array(0x10000);
+      for(let o=0;o<fl.length;o+=4096){fl.set(await S.pb.read(0x10000000+o,4096),o);progress(o/fl.length)}
+      const txt=new TextDecoder('latin1').decode(fl);
+      const isVW=txt.includes('VEC1')&&txt.includes('XPTUNE'); const m=txt.match(/V(\d\.\d\d\w?)\s/);
+      S.fw={isVW, ver:m?m[1]:'?'};
+      log(isVW?`Installed firmware: Vector Wave ${S.fw.ver}`:'Installed firmware does not look like Vector Wave.', isVW&&S.fw.ver==='1.25'?'o':'e');
+    }catch(e){ S.fw={isVW:false,ver:'?'}; log('Could not read installed firmware: '+e.message,'e') }
+    await S.pb.write(RAM_CODE,Uint8Array.from(atob(STUB_B64),c=>c.charCodeAt(0)));
+    const st=await stubRun(1);
+    if(st.status!==0x600D0001) throw new Error('RAM routine did not run (code '+hx(st.status,8)+')');
+    log(`EEPROM status register: ${hx(st.result)}${st.result&0x0c?' (write-protected)':''}`);
+    await readAll();
+  }catch(e){ log(e.message||String(e),'e'); pill('Not connected'); S.pb=null }
+  S.busy=false; progress(null); refresh();
+}
+async function readAll(){
+  pill('Reading EEPROM…','busy');
+  const raw=await eeRead(0,0x10000,progress);
+  const n=sizeOf(raw), img=raw.slice(0,n);
+  S.base=img.slice(); S.img=img.slice(); S.size=n; S.src='module'; S.backedUp=false; OWN=owners();
+  try{ localStorage.setItem('vw-last-dump',JSON.stringify({t:Date.now(),size:n,b64:btoa(String.fromCharCode(...img))})) }catch(e){}
+  log(`Read ${n/1024} KB from the module. A copy is kept in this browser; use Save backup for a file.`,'o');
+  pill(`Connected · ${n/1024} KB EEPROM`,'on');
+}
+
+function dirtyRuns(){
+  const runs=[]; let cur=null;
+  for(let i=0;i<S.size;i++){
+    const d=S.img[i]!==S.base[i] && (S.allowSys||i>=256);
+    if(d){ if(cur&&i-cur[1]<=8&&i-cur[0]<1024) cur[1]=i; else { cur=[i,i]; runs.push(cur) } }
+  }
+  return runs.map(([a,b])=>[a,b-a+1]);
+}
+const sysDirty = () => S.base && S.img.slice(0,256).some((v,i)=>v!==S.base[i]);
+
+function download(name,data,type='application/octet-stream'){
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([data],{type})); a.download=name; document.body.append(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+const stamp = () => new Date().toISOString().slice(0,16).replace(/[:T]/g,'-');
+function saveBackup(which='base'){
+  const img = which==='base'?S.base:S.img;
+  download(`vwave-eeprom-${which==='base'?'backup':'edited'}-${stamp()}.bin`, img); if(which==='base')S.backedUp=true; refresh();
+}
+
+function dialog(title,html,buttons){
+  $('dT').textContent=title; $('dB').innerHTML=html; const r=$('dR'); r.innerHTML='';
+  return new Promise(res=>{
+    buttons.forEach(([t,v,cls])=>{const b=document.createElement('button');b.textContent=t;if(cls)b.className=cls;b.onclick=()=>{$('dlg').close();res(v)};r.append(b)});
+    $('dlg').oncancel=()=>res(null); $('dlg').showModal();
+  });
+}
+
+async function writeChanges(){
+  const runs=dirtyRuns(), total=runs.reduce((s,r)=>s+r[1],0);
+  if(!runs.length){ log('Nothing to write.'); return }
+  if(S.fw&&(!S.fw.isVW||S.fw.ver!=='1.25')){
+    const ok=await dialog('Firmware version differs',`<p>This editor's layout comes from Vector Wave <b>1.25</b>, but the module reports <b>${esc(S.fw.ver)}</b>. The preset layout may differ, so writing could corrupt presets.</p>`,[['Cancel',false],['Write anyway',true,'primary']]);
+    if(!ok) return;
+  }
+  const list=runs.map(([a,l])=>`<li>0x${hx(a,4)}–0x${hx(a+l-1,4)} (${l} bytes) · ${esc([...new Set(Array.from({length:l},(_,i)=>OWN[a+i].join(' + ')))].filter(Boolean).join(', ')||'unassigned')}</li>`).join('');
+  let html=`<p>${total} bytes in ${runs.length} range${runs.length>1?'s':''} will be written, then checked against what was sent.</p><ul>${list}</ul>`;
+  if(sysDirty()&&!S.allowSys) html+=`<p class="warnbox">The system &amp; calibration block has edits that will <b>not</b> be written. Unlock it on the system page to include them.</p>`;
+  if(!S.backedUp) html+=`<p>You haven't saved a backup file of the module's current contents yet.</p>`;
+  const btns=[['Cancel',null]]; if(!S.backedUp) btns.push(['Save backup first','bk']); btns.push(['Write to module','go','primary']);
+  let v=await dialog('Write changes to the module?',html,btns);
+  if(v==='bk'){ saveBackup('base'); v=await dialog('Backup saved','<p>Backup downloaded. Write the changes now?</p>',[['Cancel',null],['Write to module','go','primary']]) }
+  if(v!=='go') return;
+  S.busy=true; refresh(); pill('Writing…','busy');
+  try{
+    let done=0;
+    for(const [a,l] of runs){
+      for(let o=0;o<l;o+=1024){ const n=Math.min(1024,l-o); await eeWrite(a+o,S.img.slice(a+o,a+o+n)); for(let i=0;i<n;i++)S.base[a+o+i]=S.img[a+o+i]; done+=n; progress(done/total) }
+    }
+    log(`Wrote and verified ${total} bytes. Reboot the module to use them.`,'o');
+  }catch(e){ log(e.message,'e') }
+  S.busy=false; progress(null); pill(`Connected · ${S.size/1024} KB EEPROM`,'on'); refresh();
+}
+
+async function reboot(){
+  try{ await S.pb.reboot() }catch(e){}
+  log('Reboot sent. The module will start its normal firmware.','o');
+  try{ await S.dev.close() }catch(e){}
+  S.pb=null; S.dev=null; pill('Not connected'); refresh();
+}
+
+// ---------- library actions ----------
+async function choose(title,exclude){
+  const p=dialog(title,`<select id="dSel" style="min-height:40px;width:100%">${Array.from({length:SLOTS},(_,i)=>i+1).filter(n=>n!==exclude).map(n=>`<option value="${n}">Slot ${n}${labels[n]?' · '+esc(labels[n]):''}</option>`).join('')}</select>`,[['Cancel',null],['OK','ok','primary']]);
+  const sel=$('dSel'); let val=sel.value; sel.onchange=()=>val=sel.value;
+  return (await p)==='ok'?+val:null;
+}
+async function copyTo(n){ const t=await choose(`Copy slot ${n} to…`,n); if(t==null)return; snap([['slot',t]],`copy to slot ${t}`); setBytes('slot',t,getBytes('slot',n)); if(labels[n])labels[t]=labels[n]; saveLabels(); log(`Copied slot ${n} → ${t} (not yet written).`); refresh() }
+async function swapWith(n){ const t=await choose(`Swap slot ${n} with…`,n); if(t==null)return; snap([['slot',n],['slot',t]],`swap ${n}↔${t}`); const a=getBytes('slot',n),b=getBytes('slot',t); setBytes('slot',n,b); setBytes('slot',t,a); [labels[n],labels[t]]=[labels[t],labels[n]]; saveLabels(); log(`Swapped slots ${n} and ${t} (not yet written).`); refresh() }
+function revert(k,n){ snap([[k,n]],'revert'); setBytes(k,n,getBytes(k,n,S.base)); log(`Reverted ${k} ${n}.`); refresh() }
+function exportItem(k,n){
+  const parts=getBytes(k,n).map(p=>Array.from(p,v=>hx(v)).join(''));
+  const obj={format:k==='bank'?'vwave-bank':'vwave-slot',version:1,firmware:'1.25',label:k==='slot'?(labels[n]||''):'',from:n,data:parts};
+  download(`vwave-${k}-${n}${obj.label?'-'+obj.label.replace(/[^\w-]+/g,'_'):''}.${k==='bank'?'vwbank':'vwslot'}`,JSON.stringify(obj,null,1),'application/json');
+}
+let importTarget=null;
+function importItem(k,n){ importTarget={k,n}; $('fSlot').value=''; $('fSlot').click() }
+$('fSlot').onchange=async e=>{
+  const f=e.target.files[0]; if(!f||!importTarget)return;
+  try{
+    const o=JSON.parse(await f.text()); const {k,n}=importTarget;
+    const want=k==='bank'?'vwave-bank':'vwave-slot';
+    if(o.format!==want) throw new Error(`That file is a ${o.format||'unknown file'}, not a ${want}.`);
+    const parts=o.data.map(h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)));
+    const lens=regions(k,n).map(r=>r[1]); if(parts.length!==lens.length||parts.some((p,i)=>p.length!==lens[i])) throw new Error('File has the wrong size for this area.');
+    snap([[k,n]],'import'); setBytes(k,n,parts); if(k==='slot'&&o.label){labels[n]=o.label;saveLabels()}
+    log(`Imported ${f.name} into ${k} ${n} (not yet written).`,'o'); refresh();
+  }catch(err){ log('Import failed: '+err.message,'e') }
+};
+function saveLabels(){ try{localStorage.setItem('vw-labels',JSON.stringify(labels))}catch(e){} }
+
+
+// ---------- undo ----------
+const UNDO=[];
+function snap(items,why){ UNDO.push({items:items.map(([k,n])=>({k,n,parts:getBytes(k,n)})),why}); if(UNDO.length>100)UNDO.shift(); }
+function undo(){ const u=UNDO.pop(); if(!u)return; u.items.forEach(it=>setBytes(it.k,it.n,it.parts)); const f=u.items[0]; S.sel={k:f.k,n:f.n}; log('Undid '+u.why+'.'); refresh() }
+
+// ---------- randomizer ----------
+const RAND_PARTS=[
+ {id:'osc',t:'Oscillators (params 1–4)',g:[1,2,3,4]},
+ {id:'bank',t:'Per-bank values',g:[0]},
+ {id:'blocks',t:'Ten 5-value blocks',g:[5]},
+ {id:'misc',t:'Pairs and single settings',g:[6,7,8,9]},
+ {id:'vec',t:'Vector block',vec:1},
+ {id:'mod',t:'Modulation table (Breed only)',g:[10]},
+];
+let RS={mode:'breed',amt:30,parts:{osc:1,bank:1,blocks:1,misc:1,vec:1,mod:0}};
+try{ Object.assign(RS,JSON.parse(localStorage.getItem('vw-rand')||'{}')) }catch(e){}
+const rint=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const gauss=()=>{let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+const dec=(b,sg)=>sg&&b>127?b-256:b, enc=v=>(v+256)&255;
+function randFields(){
+  const F=[];
+  for(const p of RAND_PARTS){ if(!RS.parts[p.id])continue;
+    if(p.vec){ for(let i=0;i<24;i++)F.push({part:1,off:i,r:[0,140],key:'vec'+(i/6|0)}); continue }
+    for(const gi of p.g){ const g=SLOT_GROUPS[gi];
+      for(let i=0;i<g.n;i++){ const off=g.o+i, r=rangeOf(g,i);
+        if(g.mod){F.push({part:0,off,mod:1,key:'mod'});continue}
+        if(!r)continue;
+        const key=gi>=1&&gi<=4?'osc'+i:gi===5?'blk'+(i/5|0):gi===6||gi===8?'pair'+off+'-'+(i>>1):'f'+off;
+        F.push({part:0,off,r,s:!!g.s,packed:off===0x8D||off===0x8E,key});
+      } } }
+  return F;
+}
+function randomize(n){
+  const F=randFields(), parts=getBytes('slot',n), amt=RS.amt/100;
+  const donors=[]; for(let s=1;s<=SLOTS;s++) if(s!==n&&!blank('slot',s)) donors.push(getBytes('slot',s));
+  let mode=RS.mode; if(mode==='breed'&&!donors.length){ mode='wild'; log('No other presets to breed from; used Wild.') }
+  const pick={};
+  for(const f of F){
+    let b=parts[f.part][f.off];
+    if(mode==='breed'){ const d=pick[f.key]??=donors[rint(0,donors.length-1)]; b=d[f.part][f.off] }
+    else if(f.mod) continue;
+    if(f.mod){ parts[f.part][f.off]=b; continue }
+    let v=dec(b,f.s); const [lo,hi]=f.r, span=hi-lo;
+    if(f.packed){
+      if(mode==='wild'||!packedOK(b)||Math.random()<amt*0.5) v=rint(0,6)|(rint(0,5)<<3);
+    } else if(mode==='wild') v=rint(lo,hi);
+    else if(Math.random()<(mode==='breed'?amt*0.5:amt)) v=Math.round(v+gauss()*span*(span<=6?0.6:0.25)*Math.max(amt,0.15));
+    if(!f.packed) v=Math.max(lo,Math.min(hi,v));
+    parts[f.part][f.off]=enc(v);
+  }
+  snap([['slot',n]],`randomize slot ${n}`);
+  setBytes('slot',n,parts);
+  log(`Randomized slot ${n} (${mode}${mode!=='wild'?`, ${RS.amt}%`:''}). Not written yet.`,'o'); refresh();
+}
+async function randomDialog(n){
+  const html=`<p>Fills slot ${n} with a new preset. Every value stays inside what the firmware accepts, and the voice mode is kept.</p>
+   <div role="radiogroup" style="display:grid;gap:6px">${[['breed','Breed: mix groups from your other presets'],['mutate','Mutate: nudge this slot'],['wild','Wild: anything valid']].map(([v,t])=>`<label class="chk"><input type="radio" name="rm" value="${v}" ${RS.mode===v?'checked':''}> ${t}</label>`).join('')}</div>
+   <label style="display:block;margin-top:12px">Amount of change <b id="ra">${RS.amt}%</b><input type="range" id="rAmt" min="0" max="100" value="${RS.amt}" style="width:100%;min-height:36px;accent-color:var(--acc)"></label>
+   <div style="display:grid;gap:2px;margin-top:6px">${RAND_PARTS.map(p=>`<label class="chk"><input type="checkbox" data-rp="${p.id}" ${RS.parts[p.id]?'checked':''}> ${p.t}</label>`).join('')}</div>`;
+  const pr=dialog('Randomize slot '+n,html,[['Cancel',null],['Randomize','go','primary']]);
+  $('rAmt').oninput=e=>$('ra').textContent=e.target.value+'%';
+  const v=await pr; if(v!=='go')return;
+  RS.mode=document.querySelector('input[name=rm]:checked').value; RS.amt=+$('rAmt').value;
+  document.querySelectorAll('[data-rp]').forEach(c=>RS.parts[c.dataset.rp]=c.checked?1:0);
+  try{localStorage.setItem('vw-rand',JSON.stringify(RS))}catch(e){}
+  S.randOnce=true; randomize(n);
+}
+
+// ---------- rendering ----------
+function cellsHTML(g,bytes,baseBytes,part){
+  const lab=typeof g.lab==='function'?g.lab:i=>g.lab[i];
+  let h=`<div class="grp"><h4>${esc(g.t)}<small>${esc(g.h)}</small></h4><div class="cells" style="--cols:${g.cols}">`;
+  for(let i=0;i<g.n;i++){
+    const raw=bytes[g.o+i], v=g.s&&raw>127?raw-256:raw, ch=baseBytes&&raw!==baseBytes[g.o+i], rr=rangeOf(g,i);
+    const bad=(g.max!=null&&raw>g.max)||(rr&&(v<rr[0]||v>rr[1]))||(part===0&&S.sel.k==='slot'&&(g.o+i===0x8D||g.o+i===0x8E)&&!packedOK(raw));
+    h+=`<label class="cell"><span>${esc(lab(i))}</span><input inputmode="numeric" data-p="${part}" data-i="${g.o+i}" data-s="${g.s?1:0}" value="${v}" title="${rr?`valid ${rr[0]}–${rr[1]}`:"not checked by firmware"}" class="${ch?'chg':''} ${bad?'bad':''}" aria-label="${esc(g.t+' '+lab(i))}"></label>`;
+  }
+  return h+'</div></div>';
+}
+function hexHTML(bytes,baseBytes,addr){
+  let s='';
+  for(let r=0;r<bytes.length;r+=16){
+    s+=hx((addr+r)%S.size,4)+'  ';
+    for(let i=r;i<Math.min(r+16,bytes.length);i++){const t=hx(bytes[i]);s+=(baseBytes&&bytes[i]!==baseBytes[i]?`<em>${t}</em>`:t)+' '}
+    s+='\n';
+  }
+  return `<div class="hex">${s}</div>`;
+}
+function renderEditor(){
+  const ed=$('ed');
+  if(!S.img){
+    ed.innerHTML=`<div class="empty"><b>Plug in your Vector Wave</b>Put the module in update mode (BOOTSEL), connect USB, then press <i>Connect module</i>.
+      <ol><li>The editor loads a small routine into the chip's RAM. Nothing is flashed.</li><li>It reads the preset EEPROM and shows all 31 slots here.</li><li>Edit, then <i>Write changes</i>. Only changed bytes are written and verified.</li><li><i>Reboot module</i> to go back to the Vector Wave firmware.</li></ol>
+      <p>No module? <i>Open .bin</i> loads a saved backup.</p></div>`;
+    return;
+  }
+  const {k,n}=S.sel, parts=getBytes(k,n), bparts=S.base?getBytes(k,n,S.base):[];
+  const regs=regions(k,n), cf=conflictsFor(k,n);
+  const name = k==='slot'?`Slot ${n}`:k==='bank'?`Bank ${n}`:'System';
+  let h=`<div class="head"><div class="lcd">${k==='slot'?String(n).padStart(2,'0'):k==='bank'?'B'+String(n).padStart(2,'0'):'SYS'}</div><div><h3>${name}</h3>
+    <div class="meta">${regs.map(([a,l])=>`0x${hx(a,4)}–0x${hx(a+l-1,4)}`).join(' · ')}${blank(k,n)?' · blank':''}</div></div>
+    ${k==='slot'?`<input class="label" id="lbl" placeholder="Your name for this slot" value="${esc(labels[n]||'')}" aria-label="Slot label">`:''}</div>`;
+  if(cf.length) h+=`<div class="warnbox">The firmware stores some of these bytes in the same place as: ${esc(cf.join(', '))}. Changing one changes the other, on the module too.</div>`;
+  if(k==='sys'){
+    h+=`<div class="warnbox">This block holds calibration (ADC, joystick, expander) and global settings. Edits here are only written if you unlock it.</div>
+      <label class="chk"><input type="checkbox" id="cSys" ${S.allowSys?'checked':''}> Include system &amp; calibration edits when writing</label><br>`;
+  }
+  h+=`<div class="acts">${k==='slot'?`<button class="primary" data-a="rnd">Randomize…</button><button data-a="again" ${S.randOnce?'':'disabled'}>Randomize again</button><button data-a="copy">Copy to…</button><button data-a="swap">Swap with…</button>`:''}
+    ${k!=='sys'?`<button data-a="exp">Export</button><button data-a="imp">Import</button>`:''}
+    <button data-a="rev" ${changed(k,n)?'':'disabled'}>Revert edits</button></div>`;
+  const groups = k==='slot'?SLOT_GROUPS:k==='bank'?BANK_GROUPS:SYS_GROUPS;
+  h+=groups.map(g=>cellsHTML(g,parts[0],bparts[0],0)).join('');
+  if(k==='slot') h+=cellsHTML(VEC_GROUP,parts[1],bparts[1],1);
+  h+=`<details><summary>Raw bytes</summary>${parts.map((p,j)=>hexHTML(p,bparts[j],regs[j][0])).join('')}</details>`;
+  ed.innerHTML=h;
+}
+function renderKeys(){
+  const key=(k,n,txt)=>{
+    const cls=['key']; if(S.sel.k===k&&S.sel.n===n)cls.push('sel');
+    if(S.img){ if(blank(k,n))cls.push('blank'); if(changed(k,n))cls.push('chg'); if(conflictsFor(k,n).length)cls.push('cfl') }
+    return `<button class="${cls.join(' ')}" data-k="${k}" data-n="${n}" title="${k==='slot'&&labels[n]?esc(labels[n]):''}" ${S.img?'':'disabled'}>${txt}<b></b></button>`;
+  };
+  $('slots').innerHTML=Array.from({length:SLOTS},(_,i)=>key('slot',i+1,String(i+1).padStart(2,'0'))).join('');
+  $('banks').innerHTML=Array.from({length:BANKS},(_,i)=>key('bank',i,'B'+i)).join('');
+  $('bSys').disabled=!S.img;
+}
+function refresh(){
+  renderKeys(); renderEditor();
+  const con=!!S.pb, n=S.img&&S.base?dirtyRuns().reduce((s,r)=>s+r[1],0):0;
+  $('bConnect').disabled=S.busy||!navigator.usb; $('bConnect').textContent=con?'Reconnect':'Connect module';
+  $('bRead').disabled=S.busy||!con; $('bWrite').disabled=S.busy||!con||!n||S.src!=='module'&&S.src!=='restore';
+  $('bWrite').textContent=n?`Write changes (${n} B)`:'Write changes';
+  $('bReboot').disabled=S.busy||!con; $('bSave').disabled=!S.img; $('bUndo').disabled=!UNDO.length;
+}
+
+// ---------- events ----------
+document.addEventListener('click',e=>{
+  const kb=e.target.closest('.key'); if(kb){S.sel={k:kb.dataset.k,n:+kb.dataset.n};refresh();return}
+  const a=e.target.closest('[data-a]'); if(!a)return; const {k,n}=S.sel;
+  ({rnd:()=>randomDialog(n),again:()=>randomize(n),copy:()=>copyTo(n),swap:()=>swapWith(n),exp:()=>exportItem(k,n),imp:()=>importItem(k,n),rev:()=>revert(k,n)})[a.dataset.a]();
+});
+$('ed').addEventListener('change',e=>{
+  const t=e.target;
+  if(t.id==='lbl'){labels[S.sel.n]=t.value.trim();saveLabels();renderKeys();return}
+  if(t.id==='cSys'){S.allowSys=t.checked;refresh();return}
+  if(t.dataset.i==null)return;
+  let v=parseInt(t.value,10); const s=t.dataset.s==='1';
+  if(isNaN(v)){log('Not a number: '+t.value,'e');renderEditor();return}
+  v=Math.max(s?-128:0,Math.min(s?127:255,v)); if(v<0)v+=256;
+  snap([[S.sel.k,S.sel.n]],'edit'); const parts=getBytes(S.sel.k,S.sel.n); parts[+t.dataset.p][+t.dataset.i]=v; setBytes(S.sel.k,S.sel.n,parts); refresh();
+  const nx=document.querySelector(`#ed input[data-p="${t.dataset.p}"][data-i="${t.dataset.i}"]`); nx&&nx.focus();
+});
+$('bUndo').onclick=undo;
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!e.shiftKey&&!/INPUT|SELECT/.test(document.activeElement.tagName)){e.preventDefault();undo()}});
+$('bSys').onclick=()=>{S.sel={k:'sys',n:0};refresh()};
+$('bConnect').onclick=()=>connect(S.pb?S.dev:null);
+$('bRead').onclick=async()=>{ if(S.img&&dirtyRuns().length&&await dialog('Discard edits?','<p>Reading again replaces your unwritten edits with what is on the module.</p>',[['Cancel',null],['Read again','ok','primary']])!=='ok')return; S.busy=true;refresh(); try{await readAll()}catch(e){log(e.message,'e')} S.busy=false;progress(null);refresh() };
+$('bWrite').onclick=writeChanges;
+$('bReboot').onclick=reboot;
+$('bSave').onclick=async()=>{ const v=S.base&&dirtyRuns().length?await dialog('Save which?','<p>Save what was read from the module, or the version with your edits?</p>',[['Cancel',null],['As read','base'],['With edits','img','primary']]):'base'; if(v)saveBackup(v==='base'&&S.base?'base':'img') };
+$('bOpen').onclick=()=>{$('fBin').value='';$('fBin').click()};
+$('fBin').onchange=async e=>{
+  const f=e.target.files[0]; if(!f)return; const u=new Uint8Array(await f.arrayBuffer());
+  if(![8192,16384,32768,65536].includes(u.length)){log(`${f.name}: unexpected size ${u.length} bytes.`,'e');return}
+  if(S.pb&&S.base){
+    if(u.length!==S.size){log(`Backup is ${u.length/1024} KB but the module has ${S.size/1024} KB.`,'e');return}
+    S.img=u.slice(); S.src='restore'; log(`Loaded ${f.name} over the module's contents. Write changes to restore it.`,'o');
+  } else { S.img=u.slice(); S.base=u.slice(); S.size=u.length; S.src='file'; OWN=owners(); log(`Opened ${f.name} (${u.length/1024} KB). Connect a module to write it.`,'o') }
+  refresh();
+};
+if(navigator.usb){
+  navigator.usb.addEventListener('connect',e=>{ const d=e.device; if(d.vendorId===VID&&d.productId===PID&&$('cAuto').checked&&!S.pb){log('Module plugged in.');connect(d)} });
+  navigator.usb.addEventListener('disconnect',e=>{ if(S.dev&&e.device===S.dev){S.pb=null;S.dev=null;pill('Not connected');log('Module disconnected.');refresh()} });
+  navigator.usb.getDevices().then(ds=>{const d=ds.find(d=>d.vendorId===VID&&d.productId===PID); if(d&&$('cAuto').checked)connect(d)}).catch(()=>{});
+} else $('nousb').hidden=false;
+refresh();
+// test hook
+window.__vw={S,randomize,RS,UNDO,SLOT_GROUPS,rangeOf,packedOK,regions,vecAddr,getBytes,setBytes,dirtyRuns,sizeOf,owners,conflictsFor,Picoboot,connect,readAll,eeWrite,stubRun,setOwn:()=>{OWN=owners()},_dialogAnswer:null};
+}
+</script>
+</body>
+</html>

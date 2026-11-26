@@ -1,0 +1,11 @@
+# RYK's firmware is theirs: keep it local
+firmware/*
+!firmware/README.md
+# build intermediates
+stub/*.elf
+__pycache__/
+*.pyc
+.DS_Store
+# personal dumps
+*.bin
+!stub/stub.bin
